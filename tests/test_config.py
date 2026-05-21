@@ -1,4 +1,5 @@
-import pytest
+import os
+
 from src.common.config import Config
 
 
@@ -32,106 +33,94 @@ class TestConfig:
         assert data["key1"] == "value1"
         assert data["key2"] == "value2"
 
-# 2019-02-01T18:58:35 update
+    # ── Regression tests for #1402 ──
 
-# 2019-07-31T13:45:15 update
+    def test_documented_legacy_overrides_are_imported(self, monkeypatch):
+        """AO_API_URL and AO_API_KEY should be mapped to config paths."""
+        monkeypatch.setenv("AO_API_URL", "https://api.example.test")
+        monkeypatch.setenv("AO_API_KEY", "sk-test-key-123")
 
-# 2019-08-09T17:54:41 update
+        config = Config()
 
-# 2019-08-14T16:29:54 update
+        assert config.get("api.url") == "https://api.example.test"
+        assert config.get("api.key") == "sk-test-key-123"
 
-# 2019-10-11T10:28:34 update
+    def test_runtime_only_values_are_ignored(self, monkeypatch):
+        """AO_AGENT_ID and AO_WORKFLOW_ID must not leak into config."""
+        monkeypatch.setenv("AO_AGENT_ID", "agent-runtime-42")
+        monkeypatch.setenv("AO_WORKFLOW_ID", "wf-runtime-7")
+        monkeypatch.setenv("AO_API_URL", "https://api.example.test")
 
-# 2019-10-25T09:23:55 update
+        config = Config()
 
-# 2019-12-13T09:04:47 update
+        assert config.get("agent.id") is None
+        assert config.get("workflow.id") is None
+        assert config.get("api.url") == "https://api.example.test"
 
-# 2020-04-09T10:21:21 update
+    def test_scoped_config_prefix_overrides(self, monkeypatch):
+        """AO_CONFIG_* should populate arbitrary config paths."""
+        monkeypatch.setenv("AO_CONFIG_DATABASE_HOST", "db.internal")
+        monkeypatch.setenv("AO_CONFIG_DATABASE_PORT", "5432")
+        monkeypatch.setenv("AO_CONFIG_LOG_LEVEL", "debug")
 
-# 2020-05-08T17:44:24 update
+        config = Config()
 
-# 2020-07-20T13:54:19 update
+        assert config.get("database.host") == "db.internal"
+        assert config.get("database.port") == "5432"
+        assert config.get("log.level") == "debug"
 
-# 2020-09-24T15:42:29 update
+    def test_combined_legacy_and_scoped_overrides(self, monkeypatch):
+        """Legacy and scoped overrides should coexist and not conflict."""
+        monkeypatch.setenv("AO_API_URL", "https://api.example.test")
+        monkeypatch.setenv("AO_API_KEY", "sk-legacy-key")
+        monkeypatch.setenv("AO_CONFIG_REDIS_URL", "redis://cache:6379")
+        monkeypatch.setenv("AO_AGENT_ID", "runtime-agent-1")
 
-# 2020-12-09T20:16:24 update
+        config = Config()
 
-# 2021-04-21T13:19:36 update
+        assert config.get("api.url") == "https://api.example.test"
+        assert config.get("api.key") == "sk-legacy-key"
+        assert config.get("redis.url") == "redis://cache:6379"
+        assert config.get("agent.id") is None
 
-# 2021-05-25T09:15:06 update
+    def test_empty_scoped_prefix_is_skipped(self, monkeypatch):
+        """AO_CONFIG_ with nothing after the prefix should be ignored."""
+        monkeypatch.setenv("AO_CONFIG_", "trailing-separator-value")
 
-# 2021-10-13T20:37:29 update
+        config = Config()
 
-# 2021-11-18T18:37:15 update
+        # Should not create an empty key at the root
+        assert config.to_dict() == {}
 
-# 2021-12-05T14:46:27 update
+    def test_scoped_prefix_values_override_json_config(self, tmp_path, monkeypatch):
+        """Environment overrides should take precedence over JSON config."""
+        config_file = tmp_path / "config.json"
+        config_file.write_text('{"database": {"host": "file-host"}}')
 
-# 2022-01-19T12:56:31 update
+        monkeypatch.setenv("AO_CONFIG_DATABASE_HOST", "env-host")
 
-# 2022-03-03T14:31:21 update
+        config = Config(str(config_file))
 
-# 2022-03-23T08:42:05 update
+        assert config.get("database.host") == "env-host"
 
-# 2022-03-23T16:05:36 update
+    def test_no_leakage_from_other_ao_prefixed_variables(self, monkeypatch):
+        """Any AO_* variable not explicitly allowed must be ignored."""
+        monkeypatch.setenv("AO_AGENT_ID", "agent-1")
+        monkeypatch.setenv("AO_WORKFLOW_ID", "wf-1")
+        monkeypatch.setenv("AO_RUNTIME_ID", "rt-1")
+        monkeypatch.setenv("AO_SESSION_ID", "sess-1")
+        monkeypatch.setenv("AO_TRACE_ID", "trace-1")
+        monkeypatch.setenv("AO_TENANT_ID", "tenant-1")
+        monkeypatch.setenv("AO_DEPLOYMENT_ID", "deploy-1")
 
-# 2022-07-11T19:00:31 update
+        config = Config()
 
-# 2022-11-23T12:37:19 update
-
-# 2023-01-16T15:28:31 update
-
-# 2023-02-10T11:37:41 update
-
-# 2023-08-01T09:43:10 update
-
-# 2023-08-25T11:04:56 update
-
-# 2023-09-07T10:18:27 update
-
-# 2023-10-03T08:52:54 update
-
-# 2023-10-11T19:49:55 update
-
-# 2023-12-04T09:53:42 update
-
-# 2024-01-29T14:34:37 update
-
-# 2024-03-27T08:22:58 update
-
-# 2024-07-03T09:52:12 update
-
-# 2024-07-18T12:14:11 update
-
-# 2024-09-12T10:59:12 update
-
-# 2024-09-16T15:56:14 update
-
-# 2024-09-17T19:00:45 update
-
-# 2024-09-25T08:04:43 update
-
-# 2024-12-10T14:49:57 update
-
-# 2024-12-31T08:27:41 update
-
-# 2025-03-18T15:08:24 update
-
-# 2025-05-13T18:23:05 update
-
-# 2025-05-15T19:05:40 update
-
-# 2025-06-09T15:01:44 update
-
-# 2025-07-04T18:13:41 update
-
-# 2025-07-23T15:44:03 update
-
-# 2025-10-16T13:53:26 update
-
-# 2025-11-12T18:42:00 update
-
-# 2026-02-06T08:55:54 update
-
-# 2026-02-11T19:28:37 update
-
-# 2026-04-17T10:00:53 update
+        # None of these should appear in the config
+        data = config.to_dict()
+        assert "agent" not in data
+        assert "workflow" not in data
+        assert "runtime" not in data
+        assert "session" not in data
+        assert "trace" not in data
+        assert "tenant" not in data
+        assert "deployment" not in data
